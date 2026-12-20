@@ -1,0 +1,27 @@
+{
+  "name": "blanket-run-backend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Backend API foundation for Blanket Run (Winter Hacks 2026)",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "role:set": "node src/scripts/setUserRole.js",
+    "check": "node --check src/server.js && node --check src/app.js && node --check src/config/db.js && node --check src/config/env.js && node --check src/config/security.js && node --check src/utils/audit.js && node --check src/services/systemLock.js && node --check src/services/allocationService.js && node --check src/services/deliveryService.js && node --check src/services/routingService.js && node --check src/models/SystemLock.js && node --check src/models/User.js && node --check src/models/Session.js && node --check src/models/Donation.js && node --check src/models/AuditLog.js && node --check src/models/Shelter.js && node --check src/models/ShelterRequest.js && node --check src/models/Allocation.js && node --check src/models/VolunteerProfile.js && node --check src/models/PickupJob.js && node --check src/models/Delivery.js && node --check src/validators/authValidators.js && node --check src/validators/donationValidators.js && node --check src/validators/shelterValidators.js && node --check src/validators/allocationValidators.js && node --check src/validators/pickupValidators.js && node --check src/validators/deliveryValidators.js && node --check src/validators/adminValidators.js && node --check src/controllers/healthController.js && node --check src/controllers/authController.js && node --check src/controllers/adminController.js && node --check src/controllers/dashboardController.js && node --check src/controllers/donationController.js && node --check src/controllers/shelterController.js && node --check src/controllers/shelterRequestController.js && node --check src/controllers/allocationController.js && node --check src/controllers/volunteerController.js && node --check src/controllers/pickupController.js && node --check src/controllers/deliveryController.js && node --check src/middleware/errorHandler.js && node --check src/middleware/notFound.js && node --check src/middleware/validateRequest.js && node --check src/middleware/requireDatabase.js && node --check src/middleware/auth.js && node --check src/middleware/rateLimiter.js && node --check src/routes/healthRoutes.js && node --check src/routes/authRoutes.js && node --check src/routes/adminRoutes.js && node --check src/routes/dashboardRoutes.js && node --check src/routes/donationRoutes.js && node --check src/routes/shelterRoutes.js && node --check src/routes/shelterRequestRoutes.js && node --check src/routes/allocationRoutes.js && node --check src/routes/volunteerRoutes.js && node --check src/routes/pickupRoutes.js && node --check src/routes/deliveryRoutes.js && node --check src/routes/index.js && node --check src/scripts/setUserRole.js",
+    "test": "node --test --test-concurrency=1"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "express-rate-limit": "^8.7.6",
+    "mongoose": "^9.13.6"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

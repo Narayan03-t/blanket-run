@@ -1,0 +1,29 @@
+# Proposed dedicated MongoDB service for Blanket Run local development ONLY.
+# This file is provided for review and is NOT started automatically.
+# It uses its own isolated container, volume, and host loopback port (27018)
+# so it will never touch unrelated containers or volumes (e.g. mongo,
+# lpu-quora-mongo, task-manager-mongo).
+
+services:
+  blanket-run-mongo:
+    image: mongo:7
+    container_name: blanket-run-mongo
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${BLANKET_RUN_MONGO_USER:?Set BLANKET_RUN_MONGO_USER in root .env}
+      MONGO_INITDB_ROOT_PASSWORD: ${BLANKET_RUN_MONGO_PASSWORD:?Set BLANKET_RUN_MONGO_PASSWORD in root .env}
+      MONGO_INITDB_DATABASE: blanket_run
+    ports:
+      - "127.0.0.1:27018:27017"
+    volumes:
+      - blanket_run_mongo_data:/data/db
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --eval \"db.adminCommand('ping').ok\" | grep -q 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+volumes:
+  blanket_run_mongo_data:
+    name: blanket_run_mongo_data
