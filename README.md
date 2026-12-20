@@ -2,6 +2,11 @@
 
 Blanket Run is a social-impact winter donation and shelter logistics platform built for **Winter Hacks 2026** (WeMakeDevs × AWS Builder Center).
 
+<img width="1917" height="860" alt="image" src="https://github.com/user-attachments/assets/dbe2ddba-37fe-47f3-8c7f-c0dabed47223" />
+
+<img width="1917" height="870" alt="image" src="https://github.com/user-attachments/assets/690b5d4c-7f96-424e-a32e-c707f6940246" />
+
+
 ## Problem & Solution
 
 **Problem:** Community winter drives often lose momentum between donation collection and shelter drop-off. Spreadsheets and group chats cause double-claimed pickups, unmatched item categories, over-allocated inventory, exposed donor home addresses, and no audit trail proving items reached shelters.
