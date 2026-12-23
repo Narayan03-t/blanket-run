@@ -2,7 +2,16 @@
 
 **Repository:** https://github.com/Narayan03-t/blanket-run
 
+<<<<<<< HEAD
 Blanket Run is a role-based winter donation and shelter logistics platform built for **Winter Hacks 2026** (WeMakeDevs × AWS Builder Center). It helps community volunteer groups coordinate donated blankets, jackets, and winter essentials with verified shelters—replacing fragile spreadsheets and group chats with real persistence, atomic pickup claiming, privacy-by-default redaction, and an auditable handoff trail.
+=======
+<img width="1917" height="860" alt="image" src="https://github.com/user-attachments/assets/dbe2ddba-37fe-47f3-8c7f-c0dabed47223" />
+
+<img width="1917" height="870" alt="image" src="https://github.com/user-attachments/assets/690b5d4c-7f96-424e-a32e-c707f6940246" />
+
+
+## Problem & Solution
+>>>>>>> 1121a21e12487c9f9d347efd309326945d06abcb
 
 > **Production deployment status:** Blanket Run is deployed and operational on **AWS EC2** (HTTP via the EC2 public IP; HTTPS is not configured yet). Nginx serves the built React/Vite frontend and proxies `/api/` to the Node.js/Express systemd service (`127.0.0.1:5000`), connected to **MongoDB Atlas**. Additional AWS service integrations (S3, CloudFront, Amplify, ECS, App Runner, SES, CloudWatch) are **not** implemented. See [SUBMISSION.md](SUBMISSION.md) for full details.
 
