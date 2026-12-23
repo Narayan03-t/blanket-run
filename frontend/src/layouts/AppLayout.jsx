@@ -33,7 +33,7 @@ export function AppLayout() {
         <footer className="border-t border-border bg-surface/60 px-4 py-4 sm:px-6 lg:px-8">
           <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
             <p>Blanket Run · Winter Hacks 2026</p>
-            <p>WeMakeDevs × AWS Builder Center · Local development build</p>
+            <p>WeMakeDevs × AWS Builder Center · Hosted on AWS EC2</p>
           </div>
         </footer>
       </div>

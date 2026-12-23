@@ -1,197 +1,209 @@
 # Blanket Run — Winter Hacks 2026
 
-Blanket Run is a social-impact winter donation and shelter logistics platform built for **Winter Hacks 2026** (WeMakeDevs × AWS Builder Center).
+**Repository:** https://github.com/Narayan03-t/blanket-run
 
-## Problem & Solution
+Blanket Run is a role-based winter donation and shelter logistics platform built for **Winter Hacks 2026** (WeMakeDevs × AWS Builder Center). It helps community volunteer groups coordinate donated blankets, jackets, and winter essentials with verified shelters—replacing fragile spreadsheets and group chats with real persistence, atomic pickup claiming, privacy-by-default redaction, and an auditable handoff trail.
 
-**Problem:** Community winter drives often lose momentum between donation collection and shelter drop-off. Spreadsheets and group chats cause double-claimed pickups, unmatched item categories, over-allocated inventory, exposed donor home addresses, and no audit trail proving items reached shelters.
+> **Production deployment status:** Blanket Run is deployed and operational on **AWS EC2** (HTTP via the EC2 public IP; HTTPS is not configured yet). Nginx serves the built React/Vite frontend and proxies `/api/` to the Node.js/Express systemd service (`127.0.0.1:5000`), connected to **MongoDB Atlas**. Additional AWS service integrations (S3, CloudFront, Amplify, ECS, App Runner, SES, CloudWatch) are **not** implemented. See [SUBMISSION.md](SUBMISSION.md) for full details.
 
-**Solution:** Blanket Run replaces ad-hoc coordination with a role-based MERN logistics system backed by real MongoDB persistence:
-- **Verified inventory & demand:** Donors register real items (`blankets`, `jackets`, `winter_essentials`); only verified shelters can submit approved supply requests.
-- **Race-safe coordination:** Atomic conditional updates, compensating rollbacks, reconciliation endpoints, and a MongoDB lease lock prevent double-claiming pickups, over-allocating stock, double-confirming deliveries, and concurrent removal of the last active admin.
-- **Privacy by default:** Exact donor addresses, contact details, and private coordinates are redacted from unauthorized roles and only revealed to authorized actors with audit logging.
-- **Honest status reporting:** Zero mock data, zero fake GPS routes, and clear unavailable states when MongoDB or optional OpenRouteService routing credentials are not configured.
+---
 
-## Architecture & Component Responsibilities
+## Problem Statement & Target Users
 
-```text
-blanket-run/
-  docker-compose.yml     # Dedicated local MongoDB 7 service (blanket-run-mongo)
-  .env.example           # Placeholder env vars for Docker Compose
-  backend/
-    src/
-      config/            # env.js, db.js, security.js (opaque tokens, SHA-256, cookies)
-      controllers/       # HTTP handlers per module (health, auth, admin, dashboard, donations,
-                         # shelters, shelterRequests, allocations, volunteers, pickups, deliveries)
-      middleware/        # requireDatabase, requireAuth, requireCsrf, authorizeRoles,
-                         # rateLimiter, notFound, errorHandler
-      models/            # User, Session, Donation, Shelter, ShelterRequest, Allocation,
-                         # VolunteerProfile, PickupJob, Delivery, AuditLog, SystemLock
-      routes/            # Express REST routers mounted under /api
-      scripts/           # CLI role provisioning (setUserRole.js)
-      services/          # allocationService, deliveryService, routingService, systemLock
-      utils/             # audit.js (append-only AuditLog helper)
-      validators/        # Server-side input, coordinate, query, and lifecycle validators
-      app.js
-      server.js
-    tests/               # Unit + live isolated *_test MongoDB integration suites
-    .env.example
-    package.json
-  frontend/
-    src/
-      components/
-        auth/            # ProtectedRoute, AdminRoute
-        layout/          # Sidebar, TopBar
-        maps/            # DeliveryMap (Leaflet + OpenStreetMap + ORS route display)
-        ui/              # Badge, Button, Card, EmptyState, Input, Select, Textarea, LoadingSpinner
-      context/           # AuthContext (cookie session + in-memory CSRF token)
-      layouts/           # AppLayout
-      lib/               # api.js (credentials: 'include', 401 expiry handler, zero localStorage tokens)
-      pages/             # Dashboard, Login, Register, Donations, ShelterRequests,
-                         # VolunteerPickups, Deliveries, AdminConsole, NotFound
-      routes/            # AppRoutes (route-level React.lazy code splitting) & navigation config
-    .env.example
-    package.json
-    vite.config.js
-  .gitignore
-  README.md
-```
+During winter drives, community groups collect blankets and jackets faster than they can track them. Unstructured coordination creates:
+- **Double-claimed pickups** and wasted volunteer trips.
+- **Over-allocated or mismatched inventory** (e.g., promising blankets that are already reserved or sending jackets when blankets are needed).
+- **Exposed personal data**, such as donor home addresses shared in public chat threads.
+- **No proof of delivery** confirming how many items reached a shelter.
+
+**Target users:**
+- **Donors** offering blankets, jackets, or winter essentials for pickup or drop-off.
+- **Shelter Managers** registering shelter locations, requesting needed quantities, and confirming deliveries.
+- **Volunteers** claiming eligible pickups safely and moving goods from collection to shelter.
+- **Coordinators / Administrators** verifying shelters and volunteers, matching supply to demand, managing roles, and reviewing the audit trail.
+
+---
 
 ## Implemented Features & User Roles
 
-Four enforced server-side roles:
-
-| Role | Capabilities |
+| Role | Access & Capabilities |
 | --- | --- |
-| `donor` | Registers via public signup (locked to `donor`), creates and manages own donations, cancels eligible `available` donations, sees own full record; unrelated deliveries/shelters are restricted. |
-| `volunteer` | Maintains volunteer profile, views open pickup jobs with redacted PII, atomically claims eligible jobs, updates assigned pickup and delivery transit statuses, reports delivery exceptions, views authorized navigation/routes. Cannot self-confirm delivery handoff. |
-| `shelter_manager` | Creates/updates shelter profile (material edits revert verified shelters to `pending`), submits and manages requests for own verified shelter, views shelter-scoped deliveries, reports exceptions, confirms handoffs (full or partial). |
-| `admin` | Full operational console (`/admin`): live aggregates, user search/pagination, role and active-status management (self-action & last-admin concurrency safeguards + session revocation), shelter/volunteer verification (rejection requires reason), inventory allocations & cancellations, delivery assignment & reconciliation, read-only append-only AuditLog viewer. |
+| `donor` | Public signup (`/register`, default). Logs donations (`blankets`, `jackets`, `winter_essentials`), tracks own status and minimal delivery progress, cancels own eligible `available` donations. Cannot see other donors' records, pickup jobs, or `/admin`. |
+| `shelter_manager` | Public signup (`/register`, **Shelter Manager** option) creates account + `pending` shelter profile. Once verified by an admin, submits requests (`pending_approval`), views shelter-scoped deliveries, reports exceptions, and **confirms delivery handoffs** (full or partial). |
+| `volunteer` | Assigned by an admin. Saves vehicle/capacity profile, sees anonymized open pickup jobs (generalized zone only) once verified, **atomically claims** open jobs (unlocking donor pickup details while active), advances pickup/delivery statuses, views authorized navigation/routes. Cannot self-confirm delivery handoff (`403`). |
+| `admin` | Provisioned locally via CLI (`npm run role:set`) — **no default admin account or hardcoded password exists**. Full `/admin` console (`Overview`, `Users`, `Shelter Review`, `Operations`, `Audit Log`), shelter/volunteer verification (required rejection reason), request approvals, inventory allocations & cancellations, delivery creation/assignment, reconciliation, and last-admin concurrency protection. |
 
-### Key API Surface (`/api`)
+### Core Security & Reliability Highlights
+- **Authentication & CSRF:** `bcryptjs` password hashing (`select: false`), opaque 32-byte session tokens stored only as SHA-256 hashes in MongoDB (`br_session` `HttpOnly` cookie, `SameSite=Lax`), per-session CSRF token held strictly **in memory** on the frontend (`X-CSRF-Token` verified with `crypto.timingSafeEqual`), rate limiting on login/register, and immediate session revocation on role change or deactivation.
+- **Race-safe standalone MongoDB design:** Atomic conditional `findOneAndUpdate` guards prevent double-claiming pickups, over-allocating inventory, and double-confirming deliveries. Compensating rollbacks, reconciliation endpoints (`/api/allocations/reconcile`, `/api/deliveries/reconcile`), and a short-lived `SystemLock` lease serialize concurrent admin membership updates.
+- **Privacy by default:** Donor emails, phones, street addresses, and coordinates are redacted for unauthorized roles and revealed only to authorized active actors.
+- **Honest status reporting:** Zero mock data, zero fake GPS pins, and zero invented ETAs. Missing `ORS_API_KEY` reports `503 ROUTING_NOT_CONFIGURED` honestly and keeps core workflows working.
 
-- **Health (MongoDB-independent):** `GET /api/health` (returns API status, uptime, DB state, and boolean `routing.configured`).
-- **Auth:** `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`.
-- **Dashboard:** `GET /api/dashboard/summary` (role-scoped live aggregates).
-- **Donations:** `GET /api/donations/summary`, `GET /api/donations`, `POST /api/donations`, `GET /api/donations/:id`, `PATCH /api/donations/:id/status`.
-- **Shelters & Requests:** `/api/shelters` (`mine`, list, create, get, update, `verification`), `/api/shelter-requests` (`summary`, list, create, get, update, `cancel`, `review`).
-- **Allocations:** `GET /api/allocations/reconcile`, `GET/POST /api/allocations`, `GET /api/allocations/:id`, `PATCH /api/allocations/:id/cancel`.
-- **Volunteers & Pickups:** `/api/volunteers` (`me`, list, `verification`), `/api/pickups` (list, create, get, `navigation`, `claim`, `assign`, `status`).
-- **Deliveries & Maps:** `GET /api/deliveries/reconcile`, `GET/POST /api/deliveries`, `GET /api/deliveries/:id`, `GET /api/deliveries/:id/navigation`, `GET /api/deliveries/:id/route`, `PATCH /api/deliveries/:id/{assign,status,exception,confirm}`.
-- **Admin Console:** `GET /api/admin/overview`, `GET /api/admin/users`, `PATCH /api/admin/users/:id/role`, `PATCH /api/admin/users/:id/status`, `GET /api/admin/audit-logs`.
+---
 
-All non-health routes require MongoDB (`503` when disconnected) and authentication (`401` when unauthenticated). All state-changing routes require `X-CSRF-Token` verified with `crypto.timingSafeEqual`.
+## Production Architecture (AWS EC2)
 
-## Prerequisites
-
-- Node.js `>= 20.0.0` (verified on `v22.14.0`) and npm.
-- Docker Desktop (for the dedicated `blanket-run-mongo` MongoDB 7 container).
-
-## Environment Variables (Names Only — Never Commit Real Values)
-
-- **Root `.env`** (copy from `.env.example`, used by `docker-compose.yml`):
-  - `BLANKET_RUN_MONGO_USER`
-  - `BLANKET_RUN_MONGO_PASSWORD`
-- **`backend/.env`** (copy from `backend/.env.example`):
-  - `PORT` (use `5055` locally if port `5000` is occupied by another service)
-  - `NODE_ENV`, `TRUST_PROXY`, `CLIENT_ORIGIN`
-  - `MONGODB_URI`, optional `TEST_MONGODB_URI` (database name must end with `_test`)
-  - `SESSION_COOKIE_NAME`, `SESSION_TTL_HOURS`, `COOKIE_SECURE`, `COOKIE_SAME_SITE`, `BCRYPT_SALT_ROUNDS`
-  - `AUTH_RATE_LIMIT_WINDOW_MS`, `LOGIN_RATE_LIMIT_MAX`, `REGISTER_RATE_LIMIT_MAX`
-  - `MAX_DONATION_QUANTITY`
-  - Optional backend-only routing: `ORS_API_KEY`, `ORS_BASE_URL`, `ORS_TIMEOUT_MS`, `ROUTE_CACHE_TTL_MINUTES`
-- **`frontend/.env`** (optional, copy from `frontend/.env.example`):
-  - `VITE_API_BASE_URL`
-  - `VITE_API_PROXY_TARGET` (set to `http://127.0.0.1:5055` when backend runs on `5055`)
-
-## Start & Stop the Local Development Setup Safely
-
-### Start
-
-1. **Dedicated MongoDB container** (project-isolated, loopback `127.0.0.1:27018`, volume `blanket_run_mongo_data`):
-   ```powershell
-   docker compose up -d blanket-run-mongo
-   docker compose ps
-   ```
-2. **Backend API** (terminal 1):
-   ```powershell
-   cd backend
-   npm run dev
-   ```
-3. **Frontend Vite dev server** (terminal 2):
-   ```powershell
-   $env:VITE_API_PROXY_TARGET = 'http://127.0.0.1:5055'
-   cd frontend
-   npm run dev
-   ```
-   Open `http://localhost:5173`.
-
-### Role Provisioning (No Hardcoded Admin Accounts)
-
-Public signup always creates a `donor` account. To grant an elevated role locally:
-
-```powershell
-cd backend
-npm run role:set -- --email user@example.com --role admin
+```text
+Browser
+  └── HTTP → Nginx (AWS EC2)
+        ├── Static React/Vite build (frontend/dist)
+        └── /api/ reverse proxy → Node.js/Express (systemd service on 127.0.0.1:5000)
+                                    └── MongoDB Atlas
 ```
 
-### Stop Safely (Preserves All Data & Volumes)
+- **Verified operational components:** AWS EC2 host, Nginx serving built static assets and proxying `/api/` to `127.0.0.1:5000`, Node.js/Express running as a `systemd` service on Ubuntu EC2, and MongoDB Atlas (production `/api/health` confirmed database connectivity).
+- **Current protocol:** Accessible over **HTTP** via the EC2 public IP. **HTTPS is not configured.**
+- **Additional AWS services not integrated:** S3, CloudFront, Amplify, ECS, App Runner, SES, and CloudWatch are **not** implemented in code or infrastructure.
+- **Production routing status:** `/api/health` reports OpenRouteService routing as **not configured**.
+- **Live GPS / Socket.IO:** Not implemented.
 
-- Stop backend and frontend with `Ctrl+C` in their terminals.
-- To stop only the project MongoDB container without removing its data volume:
-  ```powershell
-  docker compose stop blanket-run-mongo
-  ```
-  Do **not** run `docker compose down -v` unless you explicitly intend to delete the database volume.
+---
 
-## Checks, Tests & Build
+## Technology Stack
 
-### Backend
+- **Frontend:** React 18, Vite 6, JavaScript/JSX, Tailwind CSS 3, React Router 7 (with route-level `React.lazy` code splitting), Lucide React, Leaflet + React Leaflet v4 (OpenStreetMap tiles).
+- **Backend:** Node.js (`>= 20`), Express 4, Mongoose 9, `bcryptjs`, `cookie-parser`, `express-rate-limit`, `dotenv`, `cors`.
+- **Database:** **MongoDB Atlas** in production; **MongoDB 7** via isolated Docker Compose service (`blanket-run-mongo`, loopback port `127.0.0.1:27018`, named volume `blanket_run_mongo_data`) for local development.
+- **Optional External Routing:** OpenRouteService (backend only; reported as not configured in production).
 
-```powershell
-cd backend
-npm run check                                   # Syntax check across all 58 source files
-# Live sequential integration tests (requires isolated *_test database URI):
-$env:TEST_MONGODB_URI = "mongodb://<user>:<pass>@127.0.0.1:27018/blanket_run_test?authSource=admin"
-npm test                                        # Runs node --test --test-concurrency=1
+```text
+blanket-run/
+  docker-compose.yml       # Isolated local MongoDB 7 (127.0.0.1:27018)
+  .env.example             # Docker Compose placeholder vars
+  SUBMISSION.md            # Winter Hacks 2026 project write-up
+  DEMO_SCRIPT.md           # Timed <3-min recorded demo script
+  DEMO_CHECKLIST.md        # Pre-recording & submission checklist
+  backend/
+    src/
+      config/              # env.js, db.js, security.js
+      controllers/         # REST controllers (11 modules)
+      middleware/          # requireDatabase, requireAuth, requireCsrf, authorizeRoles, rateLimiter, errorHandler
+      models/              # 11 Mongoose models (incl. SystemLock & AuditLog)
+      routes/              # /api/* Express routers
+      scripts/             # setUserRole.js (secure local role provisioning)
+      services/            # allocationService, deliveryService, routingService, systemLock
+      utils/               # audit.js
+      validators/          # Server-side input, coordinate, query & lifecycle validators
+    tests/                 # 17 unit & live isolated *_test integration suites
+    .env.example
+  frontend/
+    src/
+      components/          # auth/, layout/, map/DeliveryMap.jsx, ui/
+      context/             # AuthContext.jsx
+      layouts/             # AppLayout.jsx
+      lib/                 # api.js (credentials: 'include', in-memory CSRF)
+      pages/               # Dashboard, Login, Register, Donations, ShelterRequests,
+                           # VolunteerPickups, Deliveries, AdminConsole, NotFound
+      routes/              # AppRoutes.jsx (lazy-loaded chunks) & navigation.js
+    .env.example
+    vite.config.js
 ```
 
-### Frontend
+---
 
+## Local Development Setup (Windows & Ubuntu WSL)
+
+> These steps are for **local development only**. The production deployment runs on AWS EC2 with MongoDB Atlas (see [Production Architecture](#production-architecture-aws-ec2) above).
+
+### Prerequisites
+- Node.js `>= 20` and npm
+- Docker Desktop (running)
+
+### 1. Environment files (copy from examples — never commit `.env`)
+
+Use the safe placeholder templates:
+- Root `.env.example` → `.env` (`BLANKET_RUN_MONGO_USER`, `BLANKET_RUN_MONGO_PASSWORD`)
+- `backend/.env.example` → `backend/.env` (`PORT=5055` recommended if port `5000` is occupied locally, `MONGODB_URI`, `CLIENT_ORIGIN=http://localhost:5173`, optional `ORS_API_KEY`)
+- `frontend/.env.example` → `frontend/.env` (**Important:** set `VITE_API_PROXY_TARGET=http://127.0.0.1:5055` when the backend uses port `5055`! Without it, Vite defaults to `http://localhost:5000` and `/api/auth/login` will fail to reach the Blanket Run API.)
+
+### 2. Start MongoDB (isolated container)
+
+```bash
+docker compose up -d blanket-run-mongo
+docker compose ps
+```
+
+### 3. Start Backend & Frontend
+
+**Option A — Ubuntu on WSL (Bash):**
+```bash
+# Terminal 1: Backend
+cd /mnt/e/Projects/blanket-run/backend
+npm run dev
+
+# Terminal 2: Frontend
+cd /mnt/e/Projects/blanket-run/frontend
+VITE_API_PROXY_TARGET=http://127.0.0.1:5055 npm run dev
+```
+
+**Option B — Windows PowerShell:**
 ```powershell
+# Terminal 1: Backend
+cd E:\Projects\blanket-run\backend
+npm run dev
+
+# Terminal 2: Frontend
+cd E:\Projects\blanket-run\frontend
+$env:VITE_API_PROXY_TARGET = 'http://127.0.0.1:5055'
+npm run dev
+```
+
+URLs:
+- Frontend: `http://localhost:5173`
+- Backend health check: `http://127.0.0.1:5055/api/health`
+
+### 4. Provision an Admin Account (No Default Password)
+
+Register an account at `http://localhost:5173/register`, then promote it locally:
+
+```bash
+cd backend
+npm run role:set -- --email <your-account@example.com> --role admin
+```
+
+### 5. Stop Safely (Preserves All Data)
+
+Press `Ctrl+C` in the backend and frontend terminals. To stop MongoDB without deleting data:
+```bash
+docker compose stop blanket-run-mongo
+```
+Do **not** run `docker compose down -v` unless you intentionally want to wipe the volume.
+
+---
+
+## Testing & Build Commands
+
+```bash
+# Backend syntax check (58 JS files)
+cd backend
+npm run check
+
+# Backend sequential integration tests (requires isolated *_test database URI)
+TEST_MONGODB_URI="mongodb://<user>:<pass>@127.0.0.1:27018/blanket_run_test?authSource=admin" npm test
+
+# Frontend production build
 cd frontend
-npm run build                                   # Production build into frontend/dist
+npm run build
 ```
 
-### API Health Checks
+Note: There is currently no automated frontend unit/E2E test script in `frontend/package.json`.
 
-```powershell
-curl.exe http://127.0.0.1:5055/api/health
-# Expect HTTP 200 with:
-#   "status": "ok"
-#   "database": { "configured": true, "status": "connected", ... }
-#   "routing": { "provider": "openrouteservice", "configured": false|true }
-```
+---
 
-Unauthenticated admin routes return `401`:
-```powershell
-curl.exe -i http://127.0.0.1:5055/api/admin/overview
-```
+## Current Limitations & Future Improvements
 
-## Known Limitations
+- **Hosting & HTTPS:** Deployed over **HTTP** on AWS EC2 via the public IP. HTTPS/TLS termination (e.g., domain + Certbot or load balancer) is not configured yet.
+- **Additional AWS services not integrated:** Beyond EC2 hosting, services such as S3 (verification document storage), CloudFront/Amplify, ECS/App Runner, SES (email notifications), and CloudWatch (centralized logs/alarms) are not implemented and remain future work.
+- **OpenRouteService routing not configured in production:** The production health endpoint reports routing as not configured, so `/api/deliveries/:id/route` honestly returns `503 ROUTING_NOT_CONFIGURED`. External OSM/Google Maps links work when real non-`[0, 0]` coordinates are supplied.
+- **No live GPS / WebSockets:** Continuous background tracking and Socket.IO updates are not implemented.
+- **Standalone MongoDB in local dev:** Local Dockerized MongoDB 7 lacks multi-document ACID transactions; concurrency uses atomic conditional updates, compensation rollbacks, reconciliation endpoints, and `SystemLock`.
+- **Minor UI caveats:** Rejecting a shelter from `/shelter-requests` → **Shelter Verification** reads the top note input directly (prefer `/admin` → **Shelter Review**, which enforces a required-reason dialog). Creating a `Delivery` *after* pickup claiming auto-copies the assigned volunteer; creating it earlier requires manually clicking **Assign** on `/deliveries`.
+- **No password reset / email verification** yet.
 
-- **OpenRouteService key not configured:** `ORS_API_KEY` is intentionally unset in local setup. Interactive Leaflet/OpenStreetMap maps render, and external navigation links work when coordinates exist, while `/api/deliveries/:id/route` honestly returns `503 ROUTING_NOT_CONFIGURED`. Mocked tests cover route parsing, timeout, rate-limit, and error paths; live ORS fetching has not been executed yet.
-- **No live GPS / Socket.IO:** Continuous background tracking and real-time WebSocket updates are intentionally deferred.
-- **Standalone MongoDB:** Multi-document ACID transactions are unavailable on standalone `mongo:7`. Concurrency safety relies on single-document atomic conditional updates, compensating rollbacks, reconciliation endpoints (`/api/allocations/reconcile`, `/api/deliveries/reconcile`), and a short-lived `SystemLock` lease for last-admin membership checks.
-- **No automated browser verification in current environment:** Chrome remote debugging (`DevToolsActivePort`) was unavailable during automated checks; UI flows require manual browser inspection (see below).
-- **No AWS resources or production deployment:** Email verification, password reset, cloud storage, and deployment remain deferred.
+---
 
-## Hackathon Judge Demo Sequence (5 Minutes)
+## Submission Documents
 
-1. **System Readiness (`/`):** Show live MongoDB connection badge and honest routing indicator (`Key not set` until an ORS key is configured). Point out zero hardcoded metrics.
-2. **Auth & Security (`/register`, `/login`):** Register a new `donor` (show public signup ignores role escalation), point out HTTP-only cookie + in-memory CSRF token (zero `localStorage` tokens), and test visiting `/admin` as a non-admin (`403` / blocked).
-3. **Donation Intake (`/donations`):** Create a real donation (`blankets`, quantity, pickup address) and confirm persistence after page refresh.
-4. **Shelter Verification & Request (`/shelter-requests`):** As `shelter_manager`, show unverified shelter restriction; as `admin`, verify the shelter and approve a matching shelter request.
-5. **Allocation & Pickup Race Protection (`/volunteer-pickups`):** As `admin`, allocate inventory to the approved request; as `volunteer`, show redacted donor address prior to claim, claim the job atomically, and transition pickup status.
-6. **Delivery Confirmation & Map Fallback (`/deliveries`):** Advance transit status, open the Leaflet/OSM map showing honest routing fallback + external nav links, confirm volunteers cannot self-confirm (`403`), and confirm full or partial delivery as `shelter_manager` or `admin`.
-7. **Admin Console & Audit Trail (`/admin`):** Walk through Overview aggregates, User Management (role/status guardrails), Shelter Review (required rejection reason), Operations, and the immutable Audit Log.
+- [SUBMISSION.md](SUBMISSION.md) — Concise Winter Hacks 2026 write-up.
+- [DEMO_SCRIPT.md](DEMO_SCRIPT.md) — Timed ~2:40 video narration & screen plan.
+- [DEMO_CHECKLIST.md](DEMO_CHECKLIST.md) — Pre-recording and final submission checklist.

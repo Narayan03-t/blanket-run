@@ -12,5 +12,6 @@ Active Mongoose models:
 - `VolunteerProfile.js` — Volunteer profiles with capacity, vehicle type, availability, and admin verification status.
 - `PickupJob.js` — Pickup jobs linked to `volunteer_pickup` allocations with atomic claiming and privacy-scoped donor detail reveal.
 - `Delivery.js` — Delivery handoff records linked to allocations, pickup jobs, donations, shelter requests, shelters, and volunteers, with idempotent inventory application.
+- `SystemLock.js` — Short-lived single-document lease lock used on standalone MongoDB to serialize concurrent administrator membership updates (last-admin safeguard).
 
-Interactive maps, external routing, and live GPS tracking are deferred to subsequent approved phases.
+Leaflet + OpenStreetMap maps and the optional OpenRouteService backend routing proxy are implemented (production `/api/health` currently reports routing as not configured). In production, the application runs on AWS EC2 with MongoDB Atlas; additional AWS service integrations (S3, CloudFront, Amplify, ECS, App Runner, SES, CloudWatch), live GPS tracking, and Socket.IO are not implemented.

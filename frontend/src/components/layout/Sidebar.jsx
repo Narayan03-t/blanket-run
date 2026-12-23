@@ -134,10 +134,10 @@ function SidebarContent({ onNavigate, onClose, showClose = false }) {
       </nav>
 
       <div className="border-t border-border p-4">
-        <div className="rounded-lg border border-border bg-canvas p-3">
-          <p className="text-xs font-semibold text-ink">Local development</p>
-          <p className="mt-1 text-[11px] leading-relaxed text-ink-muted">
-            Persisted workflows active locally. Live GPS and AWS deployment are not enabled.
+        <div className="rounded-lg border border-forest-200 bg-forest-50/70 p-3">
+          <p className="text-xs font-semibold text-ink">AWS EC2 Deployment</p>
+          <p className="mt-1 text-[11px] leading-relaxed text-ink-secondary">
+            Hosted on AWS EC2 with MongoDB Atlas. Live GPS tracking is not implemented yet.
           </p>
         </div>
       </div>

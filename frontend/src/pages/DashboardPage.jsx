@@ -2,8 +2,9 @@ import {
   Activity,
   ArrowRight,
   Building2,
+  Cloud,
   Database,
-  Info,
+  Navigation,
   Package,
   RefreshCw,
   Route,
@@ -117,6 +118,8 @@ export function DashboardPage() {
   }, [loadSummary]);
 
   const dbBadge = getDbBadge(health.data);
+  const apiHealthy = !health.loading && !health.error && health.data?.status === 'ok';
+  const dbConnected = apiHealthy && health.data?.database?.status === 'connected';
   const d = summary.data;
 
   const formatMetric = (value) => {
@@ -215,22 +218,71 @@ export function DashboardPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Badge variant={isAuthenticated && d && !summary.error ? 'forest' : 'outline'} dot>
-            {isAuthenticated && d && !summary.error ? 'Live metrics' : 'Local development'}
+          <Badge
+            variant={
+              isAuthenticated && d && !summary.error
+                ? 'forest'
+                : dbConnected
+                  ? 'success'
+                  : health.loading
+                    ? 'outline'
+                    : 'warning'
+            }
+            dot
+          >
+            {isAuthenticated && d && !summary.error
+              ? 'Live metrics'
+              : dbConnected
+                ? 'AWS EC2 Connected'
+                : health.loading
+                  ? 'Checking status'
+                  : 'Status unavailable'}
           </Badge>
         </div>
       </div>
 
-      <div className="flex items-start gap-3 rounded-xl border border-forest-200 bg-forest-50/70 px-4 py-3.5 text-sm text-ink">
-        <Info className="mt-0.5 h-4 w-4 shrink-0 text-forest-700" aria-hidden="true" />
-        <div className="min-w-0">
-          <p className="font-medium text-ink">
-            Real persisted metrics{d ? ` (scope: ${d.scope.replace('_', ' ')})` : ''}
-          </p>
+      <div
+        className={`flex items-start gap-3 rounded-xl border px-4 py-3.5 text-sm text-ink ${
+          dbConnected
+            ? 'border-forest-200 bg-forest-50/70'
+            : health.loading
+              ? 'border-border bg-canvas/70'
+              : 'border-ember-100 bg-ember-50/70'
+        }`}
+      >
+        <Cloud
+          className={`mt-0.5 h-4 w-4 shrink-0 ${
+            dbConnected
+              ? 'text-forest-700'
+              : health.loading
+                ? 'text-ink-muted'
+                : 'text-ember-600'
+          }`}
+          aria-hidden="true"
+        />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="font-semibold text-ink">
+              {dbConnected
+                ? 'AWS Deployment Active'
+                : health.loading
+                  ? 'Checking Deployment Status'
+                  : 'AWS Deployment Status Unavailable'}
+            </p>
+            {d && (
+              <Badge variant="outline">
+                Scope: {d.scope.replace('_', ' ')}
+              </Badge>
+            )}
+          </div>
           <p className="mt-0.5 text-xs leading-relaxed text-ink-secondary">
-            Every figure below is aggregated live from MongoDB when signed in and connected. Core
-            local workflows are fully operational without external routing credentials; live GPS
-            tracking and AWS deployment are not enabled.
+            {dbConnected
+              ? 'Blanket Run is running on AWS EC2 with a connected MongoDB Atlas database. Operational metrics depend on successful signed-in dashboard requests.'
+              : health.loading
+                ? 'Verifying live backend API and MongoDB Atlas connectivity via /api/health.'
+                : health.error
+                  ? 'The backend API could not be reached right now. Metrics and database status will update once connectivity resumes.'
+                  : 'The backend API responded, but MongoDB Atlas is not currently connected. Check System Readiness for details.'}
           </p>
         </div>
       </div>
@@ -379,7 +431,7 @@ export function DashboardPage() {
                     <div className="flex items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-2 text-xs font-medium text-ink">
                         <Database className="h-4 w-4 text-ink-secondary" aria-hidden="true" />
-                        MongoDB
+                        MongoDB Atlas
                       </span>
                       <Badge variant={dbBadge.variant} dot>
                         {dbBadge.label}
@@ -397,18 +449,31 @@ export function DashboardPage() {
                         Maps &amp; Routing
                       </span>
                       <Badge
-                        variant={health.data?.routing?.configured ? 'success' : 'neutral'}
+                        variant={health.data?.routing?.configured ? 'outline' : 'neutral'}
                         dot
                       >
                         {health.data?.routing?.configured
-                          ? 'Routing configured'
-                          : 'Key not set'}
+                          ? 'Configured'
+                          : 'Not configured'}
                       </Badge>
                     </div>
                     <p className="mt-1.5 text-[11px] leading-relaxed text-ink-muted">
                       {health.data?.routing?.configured
-                        ? 'Leaflet + OSM map active with OpenRouteService backend driving routes configured.'
-                        : 'Leaflet + OSM map available on Deliveries. Core local workflows run normally without ORS_API_KEY; set it in backend/.env for driving routes.'}
+                        ? 'OpenRouteService key is reported as configured by the backend. Live route generation is not verified automatically and requires valid pickup and shelter coordinates.'
+                        : 'Leaflet + OSM map available on Deliveries. External driving directions are not configured yet.'}
+                    </p>
+                  </div>
+
+                  <div className="rounded-lg border border-border bg-canvas/60 p-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-2 text-xs font-medium text-ink">
+                        <Navigation className="h-4 w-4 text-ink-secondary" aria-hidden="true" />
+                        Live GPS Tracking
+                      </span>
+                      <Badge variant="neutral">Coming soon</Badge>
+                    </div>
+                    <p className="mt-1.5 text-[11px] leading-relaxed text-ink-muted">
+                      Real-time background GPS tracking is not implemented yet.
                     </p>
                   </div>
                 </>
